@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Results (auto-generated experiment outputs)
+results/*.zip
+results/*.csv
+results/*.txt
+results/*.png
+results/*.json
+
+# Optuna databases
+*.db
+
+# Misc
+.DS_Store
+*.log
