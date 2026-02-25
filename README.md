@@ -1,13 +1,13 @@
-# RL-Environment-Analysis
+# RL-Environment-Analysis — Flappy Bird
 
-**Reinforcement Learning Optimization Framework** — Methodology analysis, hyperparameter tuning with Optuna, and statistical stability comparison in Gymnasium environments.
+**Reinforcement Learning for Flappy Bird** — PPO training, Optuna hyperparameter tuning, and statistical comparison using `flappy-bird-gymnasium`.
 
 ## Overview
 
-This project implements a complete pipeline for analysing and optimizing Reinforcement Learning agents using:
+This project implements a complete RL pipeline for the **Flappy Bird** game:
 
-- **Gymnasium** (`CartPole-v1`, `LunarLander-v2`) as the RL environment.
-- **Stable-Baselines3 PPO** as the base RL algorithm.
+- **flappy-bird-gymnasium** (`FlappyBird-v0`) — 12-dimensional vector observation (bird/pipe coordinates).
+- **Stable-Baselines3 PPO** as the RL algorithm (`MlpPolicy`).
 - **Optuna** (TPE sampler + Median pruner) for automated hyperparameter search.
 - **SciPy / NumPy** for statistical comparison (Mann–Whitney U test, bootstrap CIs).
 
@@ -17,7 +17,7 @@ This project implements a complete pipeline for analysing and optimizing Reinfor
 RL-Environment-Analysis/
 ├── src/
 │   ├── __init__.py          # Package initialisation
-│   ├── environment.py       # Gymnasium environment factory & utilities
+│   ├── environment.py       # FlappyBird-v0 environment factory & utilities
 │   ├── agent.py             # PPO agent construction, training & evaluation
 │   ├── optimization.py      # Optuna hyperparameter optimisation pipeline
 │   └── comparison.py        # Default vs Optimized statistical comparison
@@ -45,8 +45,7 @@ pip install -r requirements.txt
 from src.comparison import run_comparison
 
 results = run_comparison(
-    env_id="CartPole-v1",
-    total_timesteps=100_000,
+    total_timesteps=200_000,
     n_optuna_trials=20,
     n_eval_episodes=30,
 )
@@ -55,22 +54,24 @@ print(results["summary"])
 
 ### Explore interactively
 
-Open `notebooks/analysis.ipynb` in Jupyter Lab / Notebook:
+Open `notebooks/analysis.ipynb` in Jupyter / Colab:
 
 ```bash
 jupyter lab notebooks/analysis.ipynb
 ```
 
+The notebook includes video visualisation of the agent playing Flappy Bird and side-by-side comparison frames.
+
 ## Modules
 
 ### `src/environment.py`
-Creates and configures Gymnasium environments with optional wrappers.
+Creates and configures the Flappy Bird environment.
 
 | Function | Description |
 |---|---|
-| `make_env(env_id, seed, ...)` | Create a seeded Gymnasium environment |
+| `make_env(env_id, seed, ...)` | Create a seeded FlappyBird-v0 environment |
 | `make_vec_env_fn(env_id, seed)` | Return a thunk for SB3 vectorized environments |
-| `get_env_info(env_id)` | Return metadata (spaces, thresholds) |
+| `get_env_info(env_id)` | Return metadata (spaces, obs description) |
 
 ### `src/agent.py`
 Thin wrapper around SB3 PPO for experiment-friendly agent management.
@@ -78,13 +79,13 @@ Thin wrapper around SB3 PPO for experiment-friendly agent management.
 | Function | Description |
 |---|---|
 | `build_agent(env_id, hyperparams, seed)` | Construct a PPO agent |
-| `train_agent(model, total_timesteps, ...)` | Train with optional early stopping |
+| `train_agent(model, total_timesteps, ...)` | Train the agent |
 | `evaluate_agent(model, env_id, n_eval_episodes)` | Returns `(mean, std)` reward |
 | `collect_episode_rewards(model, env_id, n_episodes)` | Returns raw reward array |
 | `save_agent / load_agent` | Persist / restore models |
 
 ### `src/optimization.py`
-Optuna hyperparameter search for PPO.
+Optuna hyperparameter search for PPO on Flappy Bird.
 
 | Function | Description |
 |---|---|
@@ -96,13 +97,13 @@ Optuna hyperparameter search for PPO.
 | Hyperparameter | Range |
 |---|---|
 | `learning_rate` | [1e-5, 1e-2] log-uniform |
-| `n_steps` | {256, 512, 1024, 2048} |
-| `batch_size` | {32, 64, 128, 256} |
-| `n_epochs` | [3, 20] |
+| `n_steps` | {512, 1024, 2048, 4096} |
+| `batch_size` | {64, 128, 256, 512} |
+| `n_epochs` | [3, 15] |
 | `gamma` | [0.90, 0.9999] |
 | `gae_lambda` | [0.90, 0.999] |
 | `clip_range` | [0.1, 0.4] |
-| `ent_coef` | [1e-8, 0.1] log-uniform |
+| `ent_coef` | [1e-8, 0.05] log-uniform |
 
 ### `src/comparison.py`
 Statistical comparison between Default and Optimized agents.
@@ -123,6 +124,8 @@ After running the comparison, the `results/` directory contains:
 - `best_hyperparams.json` — Best Optuna hyperparameters
 - `comparison_summary_*.csv` — Summary statistics table
 - `comparison_*.png` — Box / violin / CDF comparison plot
+- `optuna_analysis.png` — Optimization history & importance plot
+- `visual_comparison_flappy.png` — Side-by-side frame snapshots
 - `ppo_*_optimisation_trials.csv` — All Optuna trial results
 - `ppo_*_optimisation_best_params.txt` — Human-readable best params
 

@@ -1,7 +1,7 @@
 """
-RL Environment Analysis - Source Package
-=========================================
-Reinforcement Learning optimization framework with Optuna hyperparameter
-tuning and statistical stability comparison between default and optimized
-agents.
+Flappy Bird RL — Source Package
+================================
+Reinforcement Learning project that trains a PPO agent to play Flappy Bird
+using ``flappy-bird-gymnasium``.  Includes Optuna hyperparameter tuning and
+a statistical comparison between Default and Optimized agents.
 """

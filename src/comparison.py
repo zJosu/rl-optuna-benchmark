@@ -2,30 +2,21 @@
 comparison.py
 =============
 Statistical comparison between a *Default* PPO agent and an
-*Optuna-Optimized* PPO agent.
+*Optuna-Optimized* PPO agent on **Flappy Bird** (``FlappyBird-v0``).
 
-Methodology
------------
-1. Train a **Default** agent using the SB3 PPO defaults for
-   *total_timesteps* steps.
-2. Run Optuna to obtain the **best hyperparameter** configuration.
-3. Train an **Optimized** agent with those hyperparameters for the same
-   number of timesteps.
-4. Collect *n_eval_episodes* episode rewards for each agent on a held-out
-   evaluation environment.
-5. Report summary statistics and run a Mann–Whitney U test to assess
-   whether the improvement is statistically significant.
-6. Save a comparison plot and a CSV results table to *results_dir*.
+Pipeline
+--------
+1. Train a **Default** agent (SB3 PPO defaults) for *total_timesteps*.
+2. Run Optuna to find the **best hyperparameters**.
+3. Train an **Optimized** agent with those hyperparameters.
+4. Collect episode rewards for both agents.
+5. Compute summary statistics + Mann-Whitney U test.
+6. Save comparison plots and CSV results table.
 
 Usage example
 -------------
 >>> from src.comparison import run_comparison
->>> results = run_comparison(
-...     env_id="CartPole-v1",
-...     total_timesteps=100_000,
-...     n_optuna_trials=20,
-...     n_eval_episodes=30,
-... )
+>>> results = run_comparison(total_timesteps=200_000, n_optuna_trials=20)
 >>> print(results["summary"])
 """
 
@@ -46,6 +37,7 @@ from src.agent import (
     save_agent,
     train_agent,
 )
+from src.environment import ENV_ID
 from src.optimization import run_optimization
 
 
@@ -60,28 +52,7 @@ def bootstrap_ci(
     ci: float = 0.95,
     seed: int = 0,
 ) -> tuple[float, float]:
-    """Compute a bootstrap confidence interval for the mean.
-
-    Parameters
-    ----------
-    data:
-        1-D array of observations.
-    n_bootstrap:
-        Number of bootstrap resamples.
-    ci:
-        Confidence level (e.g. 0.95 for a 95% CI).
-    seed:
-        Random seed for reproducibility.
-
-    Returns
-    -------
-    tuple[float, float]
-        ``(lower_bound, upper_bound)`` of the confidence interval.
-
-    Examples
-    --------
-    >>> lo, hi = bootstrap_ci(np.array([1.0, 2.0, 3.0]), n_bootstrap=500)
-    """
+    """Compute a bootstrap confidence interval for the mean."""
     rng = np.random.default_rng(seed)
     boot_means = [
         rng.choice(data, size=len(data), replace=True).mean()
@@ -98,26 +69,7 @@ def mann_whitney_test(
     rewards_b: np.ndarray,
     alternative: str = "less",
 ) -> dict[str, float]:
-    """Run a one-sided Mann–Whitney U test.
-
-    Tests whether *rewards_b* (Optimized) tends to be *greater* than
-    *rewards_a* (Default).
-
-    Parameters
-    ----------
-    rewards_a:
-        Episode rewards for the reference (Default) agent.
-    rewards_b:
-        Episode rewards for the comparison (Optimized) agent.
-    alternative:
-        Passed directly to ``scipy.stats.mannwhitneyu``. Use ``"less"``
-        to test H₁: A < B.
-
-    Returns
-    -------
-    dict[str, float]
-        ``{"statistic": float, "p_value": float}``.
-    """
+    """One-sided Mann-Whitney U test (H1: A < B)."""
     stat, p_value = stats.mannwhitneyu(rewards_a, rewards_b, alternative=alternative)
     return {"statistic": float(stat), "p_value": float(p_value)}
 
@@ -133,30 +85,7 @@ def plot_comparison(
     env_id: str,
     results_dir: Path,
 ) -> Path:
-    """Generate and save a comparison figure.
-
-    The figure contains three sub-plots:
-
-    * **Box plot** comparing reward distributions.
-    * **Violin plot** showing full reward distributions.
-    * **Cumulative distribution** of episode rewards.
-
-    Parameters
-    ----------
-    default_rewards:
-        Episode rewards for the Default agent.
-    optimized_rewards:
-        Episode rewards for the Optimized agent.
-    env_id:
-        Gymnasium environment identifier (used in plot title and filename).
-    results_dir:
-        Directory where the figure is saved.
-
-    Returns
-    -------
-    pathlib.Path
-        Path of the saved figure file.
-    """
+    """Generate box-plot, violin-plot and CDF comparison figure."""
     results_dir = Path(results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -166,56 +95,50 @@ def plot_comparison(
     labels = ["Default", "Optimized"]
     colors = ["#4878CF", "#6ACC65"]
 
-    # ---- Box plot ----
+    # Box plot
     bp = axes[0].boxplot(
         [default_rewards, optimized_rewards],
-        labels=labels,
-        patch_artist=True,
-        notch=False,
+        labels=labels, patch_artist=True,
     )
     for patch, color in zip(bp["boxes"], colors):
         patch.set_facecolor(color)
         patch.set_alpha(0.7)
-    axes[0].set_ylabel("Episode Reward")
+    axes[0].set_ylabel("Episode Reward (score)")
     axes[0].set_title("Box Plot")
     axes[0].grid(axis="y", linestyle="--", alpha=0.6)
 
-    # ---- Violin plot ----
+    # Violin plot
     vp = axes[1].violinplot(
         [default_rewards, optimized_rewards],
-        positions=[1, 2],
-        showmedians=True,
-        showextrema=True,
+        positions=[1, 2], showmedians=True, showextrema=True,
     )
-    for i, (body, color) in enumerate(zip(vp["bodies"], colors)):
+    for body, color in zip(vp["bodies"], colors):
         body.set_facecolor(color)
         body.set_alpha(0.7)
     axes[1].set_xticks([1, 2])
     axes[1].set_xticklabels(labels)
-    axes[1].set_ylabel("Episode Reward")
+    axes[1].set_ylabel("Episode Reward (score)")
     axes[1].set_title("Violin Plot")
     axes[1].grid(axis="y", linestyle="--", alpha=0.6)
 
-    # ---- CDF ----
+    # Empirical CDF
     for rewards, label, color in zip(
         [default_rewards, optimized_rewards], labels, colors
     ):
         sorted_r = np.sort(rewards)
         cdf = np.arange(1, len(sorted_r) + 1) / len(sorted_r)
         axes[2].plot(sorted_r, cdf, label=label, color=color, linewidth=2)
-    axes[2].set_xlabel("Episode Reward")
+    axes[2].set_xlabel("Episode Reward (score)")
     axes[2].set_ylabel("Cumulative Probability")
     axes[2].set_title("Empirical CDF")
     axes[2].legend()
     axes[2].grid(linestyle="--", alpha=0.6)
 
     plt.tight_layout()
-
     plot_path = results_dir / f"comparison_{env_id.replace('-', '_')}.png"
     plt.savefig(plot_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"[Comparison] Plot saved to '{plot_path}'")
-
     return plot_path
 
 
@@ -225,8 +148,8 @@ def plot_comparison(
 
 
 def run_comparison(
-    env_id: str = "CartPole-v1",
-    total_timesteps: int = 100_000,
+    env_id: str = ENV_ID,
+    total_timesteps: int = 200_000,
     n_optuna_trials: int = 20,
     optuna_train_timesteps: Optional[int] = None,
     n_eval_episodes: int = 30,
@@ -234,55 +157,18 @@ def run_comparison(
     eval_seed: int = 123,
     results_dir: Optional[str | Path] = None,
 ) -> dict:
-    """Run the full Default-vs-Optimized PPO comparison pipeline.
+    """Full Default-vs-Optimized PPO comparison pipeline for Flappy Bird.
 
-    Parameters
-    ----------
-    env_id:
-        Gymnasium environment identifier (e.g. ``"CartPole-v1"``).
-    total_timesteps:
-        Number of environment steps for training both agents.
-    n_optuna_trials:
-        Number of Optuna trials to run during hyperparameter search.
-    optuna_train_timesteps:
-        Number of training steps per Optuna trial. Defaults to half of
-        *total_timesteps* to speed up the search.
-    n_eval_episodes:
-        Number of evaluation episodes used for statistical comparison.
-    train_seed:
-        Random seed for training reproducibility.
-    eval_seed:
-        Random seed for evaluation (kept separate from training seed).
-    results_dir:
-        Directory where all outputs are saved. Defaults to ``results/``.
-
-    Returns
-    -------
-    dict
-        Dictionary with keys:
-
-        - ``"default_rewards"``    : np.ndarray of Default agent rewards.
-        - ``"optimized_rewards"``  : np.ndarray of Optimized agent rewards.
-        - ``"summary"``            : pandas.DataFrame with summary statistics.
-        - ``"mw_test"``            : dict with Mann–Whitney U test results.
-        - ``"best_hyperparams"``   : dict of best Optuna hyperparameters.
-        - ``"plot_path"``          : Path to the comparison plot.
-
-    Examples
-    --------
-    >>> results = run_comparison("CartPole-v1", total_timesteps=100_000)
-    >>> print(results["summary"])
+    Returns dict with ``default_rewards``, ``optimized_rewards``,
+    ``summary`` (DataFrame), ``mw_test``, ``best_hyperparams``, ``plot_path``.
     """
     results_dir = Path(results_dir or "results")
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    # Default the Optuna training budget to half the full training budget
     if optuna_train_timesteps is None:
         optuna_train_timesteps = total_timesteps // 2
 
-    # ------------------------------------------------------------------ #
-    # Step 1 – Default agent                                               #
-    # ------------------------------------------------------------------ #
+    # --- Step 1: Default agent ---
     print("\n" + "=" * 60)
     print(f"[Comparison] Training Default PPO on '{env_id}' ...")
     print("=" * 60)
@@ -292,11 +178,9 @@ def run_comparison(
     save_agent(default_model, results_dir / "default_agent")
     print("[Comparison] Default agent trained and saved.")
 
-    # ------------------------------------------------------------------ #
-    # Step 2 – Hyperparameter optimisation                                 #
-    # ------------------------------------------------------------------ #
+    # --- Step 2: Hyperparameter optimisation ---
     print("\n" + "=" * 60)
-    print(f"[Comparison] Running Optuna optimisation ({n_optuna_trials} trials)...")
+    print(f"[Comparison] Running Optuna optimisation ({n_optuna_trials} trials) ...")
     print("=" * 60)
 
     best_hyperparams, study = run_optimization(
@@ -307,35 +191,27 @@ def run_comparison(
         results_dir=results_dir,
     )
 
-    # ------------------------------------------------------------------ #
-    # Step 3 – Optimized agent                                             #
-    # ------------------------------------------------------------------ #
+    # --- Step 3: Optimized agent ---
     print("\n" + "=" * 60)
     print(f"[Comparison] Training Optimized PPO on '{env_id}' ...")
     print("=" * 60)
 
-    optimized_model = build_agent(
-        env_id, hyperparams=best_hyperparams, seed=train_seed
-    )
+    optimized_model = build_agent(env_id, hyperparams=best_hyperparams, seed=train_seed)
     optimized_model = train_agent(optimized_model, total_timesteps=total_timesteps)
     save_agent(optimized_model, results_dir / "optimized_agent")
     print("[Comparison] Optimized agent trained and saved.")
 
-    # ------------------------------------------------------------------ #
-    # Step 4 – Collect episode rewards                                     #
-    # ------------------------------------------------------------------ #
-    print(f"\n[Comparison] Evaluating both agents ({n_eval_episodes} episodes each)...")
+    # --- Step 4: Evaluate ---
+    print(f"\n[Comparison] Evaluating both agents ({n_eval_episodes} episodes) ...")
 
     default_rewards = collect_episode_rewards(
-        default_model, env_id, n_episodes=n_eval_episodes, seed=eval_seed
+        default_model, env_id, n_episodes=n_eval_episodes, seed=eval_seed,
     )
     optimized_rewards = collect_episode_rewards(
-        optimized_model, env_id, n_episodes=n_eval_episodes, seed=eval_seed
+        optimized_model, env_id, n_episodes=n_eval_episodes, seed=eval_seed,
     )
 
-    # ------------------------------------------------------------------ #
-    # Step 5 – Statistical analysis                                        #
-    # ------------------------------------------------------------------ #
+    # --- Step 5: Statistical analysis ---
     mw_test = mann_whitney_test(default_rewards, optimized_rewards, alternative="less")
 
     def _stats(rewards: np.ndarray, label: str) -> dict:
@@ -351,16 +227,12 @@ def run_comparison(
             "CI_95_high": hi,
         }
 
-    summary = pd.DataFrame(
-        [
-            _stats(default_rewards, "Default"),
-            _stats(optimized_rewards, "Optimized"),
-        ]
-    ).set_index("Agent")
+    summary = pd.DataFrame([
+        _stats(default_rewards, "Default"),
+        _stats(optimized_rewards, "Optimized"),
+    ]).set_index("Agent")
 
-    # ------------------------------------------------------------------ #
-    # Step 6 – Persist results                                             #
-    # ------------------------------------------------------------------ #
+    # --- Step 6: Persist results ---
     summary_csv = results_dir / f"comparison_summary_{env_id.replace('-', '_')}.csv"
     summary.to_csv(summary_csv)
     print(f"[Comparison] Summary saved to '{summary_csv}'")
@@ -372,21 +244,22 @@ def run_comparison(
 
     plot_path = plot_comparison(default_rewards, optimized_rewards, env_id, results_dir)
 
-    # ------------------------------------------------------------------ #
-    # Console summary                                                      #
-    # ------------------------------------------------------------------ #
+    # --- Console summary ---
     print("\n" + "=" * 60)
     print("COMPARISON RESULTS")
     print("=" * 60)
     print(summary.to_string())
     print(
-        f"\nMann–Whitney U test (H₁: Default < Optimized): "
+        f"\nMann-Whitney U test (H1: Default < Optimized): "
         f"U={mw_test['statistic']:.1f}, p={mw_test['p_value']:.4f}"
     )
     significant = mw_test["p_value"] < 0.05
-    print(
-        f"Result: {'Statistically significant improvement (p < 0.05)' if significant else 'No statistically significant improvement (p ≥ 0.05)'}"
+    verdict = (
+        "Statistically significant improvement (p < 0.05)"
+        if significant
+        else "No statistically significant improvement (p >= 0.05)"
     )
+    print(f"Result: {verdict}")
 
     return {
         "default_rewards": default_rewards,

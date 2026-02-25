@@ -1,23 +1,30 @@
 """
 environment.py
 ==============
-Utilities for creating and configuring Gymnasium environments used in
-the RL optimization pipeline.
+Utilities for creating and configuring the **Flappy Bird** Gymnasium
+environment used in the RL optimisation pipeline.
 
-Supported environments
-----------------------
-- CartPole-v1      : Classic control, small discrete-action space.
-- LunarLander-v2   : Harder continuous / discrete landing task.
+The project relies on ``flappy-bird-gymnasium`` which exposes two variants:
+
+- ``FlappyBird-v0`` — *simple* observation based on a fixed-length vector
+  of distances / velocities (12 floats).  Fast to train and stable.
+- ``FlappyBird-rgb-v0`` — pixel-based observation (RGB image).
+
+We use the **simple** variant exclusively so that a lightweight MLP policy
+is sufficient and training finishes in a reasonable time.
 
 Usage example
 -------------
->>> from src.environment import make_env, ENV_CONFIGS
->>> env = make_env("CartPole-v1")
+>>> from src.environment import make_env, get_env_info
+>>> env = make_env()
 >>> obs, info = env.reset()
+>>> obs.shape
+(12,)
 """
 
 from __future__ import annotations
 
+import flappy_bird_gymnasium  # noqa: F401  (registers the envs)
 import gymnasium as gym
 from gymnasium import Env
 from gymnasium.wrappers import RecordEpisodeStatistics
@@ -27,16 +34,18 @@ from gymnasium.wrappers import RecordEpisodeStatistics
 # Public configuration registry
 # ---------------------------------------------------------------------------
 
+# Default (and only) environment used throughout the project.
+ENV_ID: str = "FlappyBird-v0"
+
 ENV_CONFIGS: dict[str, dict] = {
-    "CartPole-v1": {
-        "description": "Balance a pole on a cart. Episode ends at 500 steps.",
-        "max_episode_steps": 500,
-        "reward_threshold": 475.0,
-    },
-    "LunarLander-v2": {
-        "description": "Land a rocket between two flags.",
-        "max_episode_steps": 1000,
-        "reward_threshold": 200.0,
+    "FlappyBird-v0": {
+        "description": (
+            "Flappy Bird (simple / vector observations).  The bird must "
+            "navigate through gaps between pipes.  Reward = +0.1 per frame "
+            "alive and +1.0 per pipe passed."
+        ),
+        "max_episode_steps": None,  # episode ends on collision
+        "reward_threshold": None,   # no official threshold
     },
 }
 
@@ -47,49 +56,30 @@ ENV_CONFIGS: dict[str, dict] = {
 
 
 def make_env(
-    env_id: str = "CartPole-v1",
+    env_id: str = ENV_ID,
     seed: int = 42,
     record_stats: bool = True,
     render_mode: str | None = None,
 ) -> Env:
-    """Create a Gymnasium environment with optional wrappers.
+    """Create the Flappy Bird Gymnasium environment with optional wrappers.
 
     Parameters
     ----------
     env_id:
-        Registered Gymnasium environment identifier.
+        Registered Gymnasium identifier.  Defaults to ``FlappyBird-v0``.
     seed:
-        Random seed for reproducibility.
+        Random seed forwarded to ``env.reset(seed=…)``.
     record_stats:
-        Wrap the environment with :class:`~gymnasium.wrappers.RecordEpisodeStatistics`
-        so episode returns and lengths are available via ``info["episode"]``.
+        If ``True``, wrap the environment with
+        :class:`~gymnasium.wrappers.RecordEpisodeStatistics`.
     render_mode:
-        Render mode forwarded to ``gym.make`` (e.g. ``"human"`` or ``"rgb_array"``).
-        Pass ``None`` for headless operation.
+        ``"human"``, ``"rgb_array"`` or ``None`` (headless).
 
     Returns
     -------
     gymnasium.Env
-        Configured environment instance ready for interaction.
-
-    Raises
-    ------
-    ValueError
-        If *env_id* is not registered in Gymnasium.
-
-    Examples
-    --------
-    >>> env = make_env("CartPole-v1", seed=0)
-    >>> obs, info = env.reset()
-    >>> obs.shape
-    (4,)
+        Ready-to-use environment instance.
     """
-    if env_id not in gym.envs.registry:
-        raise ValueError(
-            f"Unknown environment '{env_id}'. "
-            f"Available: {list(gym.envs.registry.keys())[:10]} ..."
-        )
-
     env = gym.make(env_id, render_mode=render_mode)
 
     if record_stats:
@@ -99,28 +89,19 @@ def make_env(
     return env
 
 
-def make_vec_env_fn(env_id: str = "CartPole-v1", seed: int = 42):
-    """Return a *thunk* (zero-argument callable) that builds a seeded environment.
-
-    Stable-Baselines3 ``make_vec_env`` and similar utilities expect a thunk
-    rather than an environment instance.
+def make_vec_env_fn(env_id: str = ENV_ID, seed: int = 42):
+    """Return a *thunk* that builds a seeded environment (SB3 compatible).
 
     Parameters
     ----------
     env_id:
         Gymnasium environment identifier.
     seed:
-        Base random seed; each parallel environment receives ``seed + index``.
+        Random seed.
 
     Returns
     -------
     Callable[[], gymnasium.Env]
-        A zero-argument factory function.
-
-    Examples
-    --------
-    >>> from stable_baselines3.common.env_util import make_vec_env
-    >>> vec_env = make_vec_env(make_vec_env_fn("CartPole-v1"), n_envs=4)
     """
 
     def _thunk() -> Env:
@@ -129,8 +110,8 @@ def make_vec_env_fn(env_id: str = "CartPole-v1", seed: int = 42):
     return _thunk
 
 
-def get_env_info(env_id: str = "CartPole-v1") -> dict:
-    """Return basic metadata about a Gymnasium environment.
+def get_env_info(env_id: str = ENV_ID) -> dict:
+    """Return metadata about the Flappy Bird environment.
 
     Parameters
     ----------
@@ -140,14 +121,8 @@ def get_env_info(env_id: str = "CartPole-v1") -> dict:
     Returns
     -------
     dict
-        Dictionary containing ``observation_space``, ``action_space``, and
-        extra entries from :data:`ENV_CONFIGS` when available.
-
-    Examples
-    --------
-    >>> info = get_env_info("CartPole-v1")
-    >>> info["action_space"]
-    Discrete(2)
+        Keys include ``env_id``, ``observation_space``, ``action_space``
+        and anything from :data:`ENV_CONFIGS`.
     """
     env = gym.make(env_id)
     info: dict = {
