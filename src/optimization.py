@@ -46,14 +46,55 @@ import optuna
 from optuna.pruners import MedianPruner
 from optuna.samplers import TPESampler
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.vec_env import DummyVecEnv
+import mlflow
 
 from src.environment import ENV_ID, make_env
 
 # Suppress verbose warnings during optimisation
 warnings.filterwarnings("ignore")
 optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+
+# ---------------------------------------------------------------------------
+# Optuna Pruning Callback
+# ---------------------------------------------------------------------------
+
+class TrialEvalCallback(EvalCallback):
+    """Callback used for evaluating and reporting a trial."""
+
+    def __init__(
+        self,
+        eval_env,
+        trial: optuna.Trial,
+        n_eval_episodes: int = 5,
+        eval_freq: int = 10000,
+        deterministic: bool = True,
+        verbose: int = 0,
+    ):
+        super().__init__(
+            eval_env=eval_env,
+            n_eval_episodes=n_eval_episodes,
+            eval_freq=eval_freq,
+            deterministic=deterministic,
+            verbose=verbose,
+        )
+        self.trial = trial
+        self.eval_idx = 0
+        self.is_pruned = False
+
+    def _on_step(self) -> bool:
+        if self.eval_freq > 0 and self.n_calls % self.eval_freq == 0:
+            super()._on_step()
+            self.eval_idx += 1
+            self.trial.report(self.last_mean_reward, self.eval_idx)
+            # Prune trial if need
+            if self.trial.should_prune():
+                self.is_pruned = True
+                return False
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -102,30 +143,55 @@ def _make_objective(
         hyperparams = _sample_ppo_params(trial)
         trial_seed = seed + trial.number
 
-        train_env = DummyVecEnv(
-            [lambda: make_env(env_id, seed=trial_seed, record_stats=False)]
-        )
-        model = PPO(
-            policy="MlpPolicy",
-            env=train_env,
-            seed=trial_seed,
-            verbose=0,
-            **hyperparams,
-        )
-        model.learn(total_timesteps=train_timesteps)
-        train_env.close()
+        # Start a nested MLflow run for each trial
+        with mlflow.start_run(run_name=f"Trial_{trial.number}", nested=True):
+            mlflow.log_params(hyperparams)
+            mlflow.log_param("trial_seed", trial_seed)
 
-        eval_env = DummyVecEnv(
-            [lambda: make_env(env_id, seed=0, record_stats=False)]
-        )
-        mean_reward, _ = evaluate_policy(
-            model, eval_env,
-            n_eval_episodes=n_eval_episodes,
-            deterministic=True,
-        )
-        eval_env.close()
+            train_env = DummyVecEnv(
+                [lambda: make_env(env_id, seed=trial_seed, record_stats=False)]
+            )
+            eval_env = DummyVecEnv(
+                [lambda: make_env(env_id, seed=0, record_stats=False)]
+            )
+            
+            # Create the callback that will periodically evaluate and report to Optuna
+            eval_callback = TrialEvalCallback(
+                eval_env, trial, n_eval_episodes=n_eval_episodes, eval_freq=int(train_timesteps / 5)
+            )
 
-        return float(mean_reward)
+            model = PPO(
+                policy="MlpPolicy",
+                env=train_env,
+                seed=trial_seed,
+                verbose=0,
+                **hyperparams,
+            )
+            
+            try:
+                model.learn(total_timesteps=train_timesteps, callback=eval_callback)
+            except AssertionError as e:
+                # Sometimes, random hyperparams can lead to NaN gradients
+                print(f"Trial {trial.number} failed with error: {e}")
+                raise optuna.exceptions.TrialPruned()
+                
+            train_env.close()
+            
+            if eval_callback.is_pruned:
+                eval_env.close()
+                raise optuna.exceptions.TrialPruned()
+
+            mean_reward, std_reward = evaluate_policy(
+                model, eval_env,
+                n_eval_episodes=n_eval_episodes,
+                deterministic=True,
+            )
+            eval_env.close()
+
+            mlflow.log_metric("mean_reward", float(mean_reward))
+            mlflow.log_metric("std_reward", float(std_reward))
+
+            return float(mean_reward)
 
     return objective
 
@@ -199,7 +265,17 @@ def run_optimization(
     )
 
     print(f"\n[Optimisation] Starting {n_trials} trials for '{env_id}' ...")
-    study.optimize(objective, n_trials=n_trials, show_progress_bar=True)
+    
+    mlflow.set_experiment(study_name)
+    with mlflow.start_run(run_name="Optuna_Optimization"):
+        mlflow.log_param("n_trials", n_trials)
+        mlflow.log_param("train_timesteps", train_timesteps)
+        
+        study.optimize(objective, n_trials=n_trials, show_progress_bar=True)
+
+        # Log best parameters to the parent run
+        mlflow.log_params({f"best_{k}": v for k, v in study.best_params.items()})
+        mlflow.log_metric("best_mean_reward", study.best_value)
 
     best_params = study.best_params.copy()
     if "batch_size" in best_params and "n_steps" in best_params:

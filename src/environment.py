@@ -26,8 +26,60 @@ from __future__ import annotations
 
 import flappy_bird_gymnasium  # noqa: F401  (registers the envs)
 import gymnasium as gym
-from gymnasium import Env
+from gymnasium import Env, Wrapper
 from gymnasium.wrappers import RecordEpisodeStatistics
+import numpy as np
+
+# ---------------------------------------------------------------------------
+# Custom Reward Shaping Wrapper
+# ---------------------------------------------------------------------------
+
+class FlappyBirdRewardShaping(Wrapper):
+    """
+    Custom reward shaping for Flappy Bird to encourage passing pipes.
+    
+    - Small constant reward (+0.1) for surviving each frame.
+    - Distance penalty (-0.5) if the bird is far from the center of the next pipe gap.
+    - Large penalty (-1.0) for crashing.
+    - Standard reward (+1.0) for passing a pipe (handled by base env).
+    """
+    def __init__(self, env):
+        super().__init__(env)
+        
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        
+        # Base environment gives +0.1 for surviving and +1.0 for passing a pipe.
+        # We will modify the reward based on the observation.
+        
+        # Observation indices based on FlappyBird-v0:
+        # obs[3]: next pipe horz dist
+        # obs[4]: next top pipe vert pos
+        # obs[5]: next bottom pipe vert pos
+        # obs[9]: player vert pos
+        
+        player_y = obs[9]
+        top_pipe_y = obs[4]
+        bottom_pipe_y = obs[5]
+        
+        # Calculate the center of the gap
+        gap_center = (top_pipe_y + bottom_pipe_y) / 2.0
+        
+        # Calculate distance from player to gap center
+        distance_to_center = abs(player_y - gap_center)
+        
+        # Apply distance penalty (scaled down so it doesn't overpower survival)
+        # The further away, the bigger the penalty. Max penalty around -0.5
+        distance_penalty = -0.5 * distance_to_center
+        
+        # Apply crash penalty
+        if terminated:
+            reward = -1.0
+        else:
+            # Add our custom distance penalty to the base reward
+            reward += distance_penalty
+            
+        return obs, reward, terminated, truncated, info
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +133,9 @@ def make_env(
         Ready-to-use environment instance.
     """
     env = gym.make(env_id, render_mode=render_mode)
+
+    # Apply custom reward shaping
+    env = FlappyBirdRewardShaping(env)
 
     if record_stats:
         env = RecordEpisodeStatistics(env)

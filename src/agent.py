@@ -27,11 +27,28 @@ from typing import Optional
 import numpy as np
 from stable_baselines3 import PPO
 from stable_baselines3.common.base_class import BaseAlgorithm
-from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.callbacks import EvalCallback, BaseCallback
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.vec_env import DummyVecEnv
+import mlflow
 
 from src.environment import ENV_ID, make_env
+
+
+# ---------------------------------------------------------------------------
+# MLflow Callback
+# ---------------------------------------------------------------------------
+
+class MLflowCallback(BaseCallback):
+    """Custom callback for logging to MLflow."""
+    def __init__(self, verbose=0):
+        super().__init__(verbose)
+
+    def _on_step(self) -> bool:
+        # Log metrics from the SB3 logger
+        for key, value in self.logger.name_to_value.items():
+            mlflow.log_metric(key, value, step=self.num_timesteps)
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +126,8 @@ def train_agent(
     eval_env_id: Optional[str] = None,
     eval_freq: int = 10_000,
     results_dir: Optional[str | Path] = None,
+    experiment_name: str = "PPO_Training",
+    run_name: Optional[str] = None,
 ) -> PPO:
     """Train a PPO agent.
 
@@ -124,13 +143,17 @@ def train_agent(
         Steps between evaluations.
     results_dir:
         Directory for the best-model checkpoint.
+    experiment_name:
+        Name of the MLflow experiment.
+    run_name:
+        Name of the MLflow run.
 
     Returns
     -------
     stable_baselines3.PPO
         Trained model (mutated in place).
     """
-    callbacks = []
+    callbacks = [MLflowCallback()]
 
     if eval_env_id is not None:
         save_path = Path(results_dir or "results") / "best_model"
@@ -147,7 +170,34 @@ def train_agent(
             )
         )
 
-    model.learn(total_timesteps=total_timesteps, callback=callbacks or None)
+    # Setup MLflow tracking
+    mlflow.set_experiment(experiment_name)
+    
+    # Check if there's an active run, if not start one
+    active_run = mlflow.active_run()
+    if active_run is None:
+        run = mlflow.start_run(run_name=run_name)
+    else:
+        run = active_run
+
+    try:
+        # Log basic parameters
+        mlflow.log_param("total_timesteps", total_timesteps)
+        mlflow.log_param("policy", type(model.policy).__name__)
+        mlflow.log_param("learning_rate", model.learning_rate)
+        mlflow.log_param("n_steps", model.n_steps)
+        mlflow.log_param("batch_size", model.batch_size)
+        mlflow.log_param("n_epochs", model.n_epochs)
+        mlflow.log_param("gamma", model.gamma)
+        mlflow.log_param("gae_lambda", model.gae_lambda)
+        mlflow.log_param("clip_range", model.clip_range)
+        mlflow.log_param("ent_coef", model.ent_coef)
+        
+        model.learn(total_timesteps=total_timesteps, callback=callbacks)
+    finally:
+        if active_run is None:
+            mlflow.end_run()
+
     return model
 
 
