@@ -30,3 +30,7 @@ results/*.json
 # Misc
 .DS_Store
 *.log
+
+# MLflow local tracking
+mlruns/
+.pytest_cache/
