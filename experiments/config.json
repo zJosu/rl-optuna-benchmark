@@ -1,0 +1,29 @@
+{
+ "default": {
+  "learning_rate": 0.0003,
+  "n_steps": 2048,
+  "batch_size": 64,
+  "n_epochs": 10,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "clip_range": 0.2,
+  "ent_coef": 0.0,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5
+ },
+ "tuned": {
+  "learning_rate": 0.0041186393519761205,
+  "n_steps": 1024,
+  "batch_size": 512,
+  "n_epochs": 8,
+  "gamma": 0.9392155902492088,
+  "gae_lambda": 0.9726276018423672,
+  "clip_range": 0.31741283521621294,
+  "ent_coef": 3.633121200556605e-07,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5
+ },
+ "seeds": 20,
+ "train_steps": 300000,
+ "eval_episodes": 30
+}

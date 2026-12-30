@@ -34,3 +34,4 @@ results/*.json
 # MLflow local tracking
 mlruns/
 .pytest_cache/
+experiments/run.log
