@@ -27,7 +27,7 @@ from __future__ import annotations
 import flappy_bird_gymnasium  # noqa: F401  (registers the envs)
 import gymnasium as gym
 from gymnasium import Env, Wrapper
-from gymnasium.wrappers import RecordEpisodeStatistics
+from gymnasium.wrappers import RecordEpisodeStatistics, TimeLimit
 import numpy as np
 
 # ---------------------------------------------------------------------------
@@ -89,6 +89,10 @@ class FlappyBirdRewardShaping(Wrapper):
 # Default (and only) environment used throughout the project.
 ENV_ID: str = "FlappyBird-v0"
 
+# Episodes are truncated after this many steps so that a perfect agent
+# cannot make an evaluation episode run forever.
+DEFAULT_MAX_STEPS: int = 5000
+
 ENV_CONFIGS: dict[str, dict] = {
     "FlappyBird-v0": {
         "description": (
@@ -112,6 +116,8 @@ def make_env(
     seed: int = 42,
     record_stats: bool = True,
     render_mode: str | None = None,
+    use_lidar: bool = False,
+    max_episode_steps: int | None = DEFAULT_MAX_STEPS,
 ) -> Env:
     """Create the Flappy Bird Gymnasium environment with optional wrappers.
 
@@ -132,7 +138,12 @@ def make_env(
     gymnasium.Env
         Ready-to-use environment instance.
     """
-    env = gym.make(env_id, render_mode=render_mode)
+    # use_lidar=False gives the compact 12-float observation that the reward
+    # shaping below assumes. The upstream default (use_lidar=True) is a
+    # 180-dim lidar vector with a different layout.
+    env = gym.make(env_id, render_mode=render_mode, use_lidar=use_lidar)
+    if max_episode_steps is not None:
+        env = TimeLimit(env, max_episode_steps=max_episode_steps)
 
     # Apply custom reward shaping
     env = FlappyBirdRewardShaping(env)
@@ -179,7 +190,7 @@ def get_env_info(env_id: str = ENV_ID) -> dict:
         Keys include ``env_id``, ``observation_space``, ``action_space``
         and anything from :data:`ENV_CONFIGS`.
     """
-    env = gym.make(env_id)
+    env = gym.make(env_id, use_lidar=False)
     info: dict = {
         "env_id": env_id,
         "observation_space": env.observation_space,
