@@ -6,31 +6,54 @@ A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** act
 
 <p align="center"><img src="docs/agent_playing.gif" alt="A PPO agent playing Flappy Bird" width="200"></p>
 
-*A trained default-PPO agent playing one episode (first 12 s of [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4), score 101 in that recording).*
+*A trained default-PPO agent playing one episode (first 12 s of [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4), score 101 in that recording; trained in the earlier lidar-observation experiment, see below).*
 
-## Result of the stored run (and what it does and does not show)
+## Result: tuning made no measurable difference
 
-Run in Google Colab (T4 GPU), seeds 42 (training) / 123 (evaluation), 30 evaluation episodes per agent. Optuna: 20 trials of 150,000 steps each; final agents: 200,000 steps each. Numbers come from the executed notebook [`notebooks/analysis.ipynb`](notebooks/analysis.ipynb).
+Corrected experiment ([`scripts/run_multiseed.py`](scripts/run_multiseed.py), raw data in [`experiments/`](experiments/)):
 
-| Agent | Mean ± std | Median | 95 % bootstrap CI of the mean | Min – Max |
-| :--- | :---: | :---: | :---: | :---: |
-| Default PPO | 48.64 ± 24.66 | 48.65 | [39.68, 58.03] | 12.8 – 108.2 |
-| Optuna-tuned PPO | 62.52 ± 63.19 | 38.45 | [41.07, 86.72] | 4.7 – 204.7 |
+- Observation: the compact 12-float vector (`use_lidar=False`) that the reward shaping was written for. Episodes are truncated at 5,000 steps.
+- **Tuning once:** Optuna (TPE + median pruner), 40 trials of 150,000 steps, objective = mean **pipes passed** over 10 episodes (20 trials were pruned; best trial #30, 8.7 pipes).
+- **Comparison:** 20 independent training seeds per configuration (default SB3 hyperparameters vs the tuned ones), 300,000 steps each, 30 evaluation episodes per run with deterministic actions on seeds not used for training. The unit of analysis is the **training run**, not the episode.
 
-One-sided Mann-Whitney U test (H1: default < tuned): **U = 491, p = 0.73, not significant.**
+| | default PPO (20 runs) | tuned PPO (20 runs) |
+| :--- | :---: | :---: |
+| Pipes passed per episode, mean of run means | 4.68 | 4.74 |
+| Median of run means | 4.10 | 4.53 |
+| Difference tuned - default | **+0.07 pipes, 95 % bootstrap CI [-1.20, +1.37]** | |
+| Two-sided Mann-Whitney U on run means | U = 205, **p = 0.90** | |
 
-**Reading it honestly:** the tuned agent has a higher mean, but its median is *lower*, its spread is much larger, and the confidence intervals overlap almost completely. With one training seed and 30 episodes there is **no evidence that tuning helped**. In the Optuna search itself, the best trial was trial #0 (the first, random one, 57.49); the next 19 never beat it and many scored around zero or below. The hyperparameter-importance chart (learning rate, clip range, gamma) is therefore indicative at best.
+The same holds for the shaped return (+0.19, CI [-4.4, +4.9], p = 0.95) and for episode length (p = 0.84). **There is no evidence that the tuned hyperparameters beat the defaults**; the interval is wide enough to hide a difference of about one pipe in either direction.
 
-<p align="center"><img src="docs/comparison.png" alt="Box plot, violin plot and empirical CDF of both agents" width="900"></p>
-<p align="center"><img src="docs/optuna_history.png" alt="Optuna optimisation history and hyperparameter importance" width="900"></p>
+<p align="center"><img src="docs/multiseed_comparison.png" alt="Per-run mean pipes passed for default and tuned PPO, and pooled episode histogram" width="900"></p>
+
+Things worth saying plainly:
+
+- Both agents are **weak** (about 4-5 pipes on average at 300k steps, a few runs reach 8-12). The earlier single-run numbers (about 50-60 "reward") looked much better only because they were a different metric (shaped reward, dominated by +0.1 per surviving frame) on a different observation.
+- The search budget (150k steps per trial, 10 evaluation episodes) is small and noisy relative to the run-to-run variance, which is large: some default runs beat most tuned ones and vice versa. A bigger budget, a smaller search space or more evaluation episodes per trial could change the conclusion; this experiment was run once, as specified beforehand, and is reported as it came out.
+- The tuned values (learning rate 4.1e-3, n_steps 1024, batch 512, gamma 0.94, clip 0.32) differ strongly from the defaults, so "tuning did nothing" is not because the search failed to move away from them.
+
+Reproduce (about 20 minutes on a laptop CPU):
+
+```bash
+python -m scripts.run_multiseed --trials 40 --tune-steps 150000 --seeds 20 --steps 300000 --episodes 30 --workers 3
+python -m scripts.analyze_multiseed
+```
+
+<details><summary>Earlier single-seed run (lidar observation, superseded)</summary>
+
+The first version of this project ran in Google Colab with seeds 42 (training) / 123 (evaluation), 30 evaluation episodes, 20 Optuna trials of 150,000 steps, final agents of 200,000 steps, shaped reward as the metric ([`notebooks/analysis.ipynb`](notebooks/analysis.ipynb)). Default PPO scored 48.64 ± 24.66 (median 48.65), tuned 62.52 ± 63.19 (median 38.45); one-sided Mann-Whitney p = 0.73, not significant. That experiment used the default 180-dimensional lidar observation while the reward shaping assumed the 12-float layout, so its numbers should not be compared with the table above.
+
+<p align="center"><img src="docs/comparison.png" alt="Box plot, violin plot and empirical CDF of both agents (earlier run)" width="800"></p>
+<p align="center"><img src="docs/optuna_history.png" alt="Optuna history and hyperparameter importance (earlier run)" width="800"></p>
+</details>
 
 ## Known limitations
 
-- **"Reward" is the shaped reward, not pipes passed.** `src/environment.py` wraps the game with a reward-shaping wrapper (crash = -1, penalty proportional to the distance to the centre of the next gap), and every reported number includes it.
-- **The wrapper likely reads the wrong observation entries.** `gym.make("FlappyBird-v0")` returns a **180-dimensional lidar** observation by default, while the wrapper (and older docs) assume the 12-float layout you get with `use_lidar=False`. With lidar, `obs[4]`, `obs[5]` and `obs[9]` are lidar rays, not pipe/bird positions. Fixing it means passing `use_lidar=False` (or indexing correctly) and **re-running the whole experiment**, so the numbers above would change.
-- **The stored notebook outputs come from an earlier configuration** (20 trials, 200k steps). The code in the notebook now says 100 trials and 300k steps; those larger runs have not been executed yet, so no results are reported for them.
-- One training seed per agent. A proper benchmark needs several seeds per agent.
-- The Optuna objective trains for fewer steps (150k) than the final agents (200k).
+- Training budget is small (300k steps); agents are far from solving the game. Longer training would test a different question.
+- The reward shaping is hand-made (crash = -1, penalty proportional to the distance to the gap centre). The tuning objective is pipes passed, so shaping is a training aid only.
+- Evaluation is deterministic with 30 episodes per run; episodes of one run are correlated, which is why statistics are computed over runs.
+- The notebook (`notebooks/analysis.ipynb`) still contains the earlier lidar experiment and has not been re-executed.
 
 ## Quick start
 
@@ -74,6 +97,9 @@ src/
   agent.py          # PPO build / train / evaluate / save, MLflow callback
   optimization.py   # Optuna study, search space, pruning callback
   comparison.py     # bootstrap CI, Mann-Whitney test, plots, run_comparison()
+  multiseed.py      # per-episode metrics (pipes passed), run-level statistics
+scripts/            # run_multiseed.py (tune + 20 seeds), analyze_multiseed.py
+experiments/        # tuning.json, runs.jsonl, config.json, summary.json (raw results)
 notebooks/analysis.ipynb   # end-to-end run with outputs
 tests/                     # pytest: statistics, wrapper, search space, smoke test
 docs/                      # figures and demo used in this README
