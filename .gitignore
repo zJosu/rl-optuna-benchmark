@@ -23,6 +23,7 @@ results/*.csv
 results/*.txt
 results/*.png
 results/*.json
+results/*/
 
 # Optuna databases
 *.db

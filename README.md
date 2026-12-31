@@ -36,9 +36,11 @@ Things worth saying plainly:
 Reproduce (about 20 minutes on a laptop CPU):
 
 ```bash
-python -m scripts.run_multiseed --trials 40 --tune-steps 150000 --seeds 20 --steps 300000 --episodes 30 --workers 3
-python -m scripts.analyze_multiseed
+python -m scripts.run_multiseed --trials 40 --tune-steps 150000 --seeds 20 --steps 300000 --episodes 30 --workers 3 --out results/rerun
+python -m scripts.analyze_multiseed --out results/rerun
 ```
+
+`--out` matters: the script resumes from the `tuning.json` and `runs.jsonl` it finds in the output directory, and the default (`experiments/`) already holds the finished published runs, so without it there is nothing left to do. Repeat the same command to resume an interrupted run. To recompute only the statistics and figures from the published runs, run `python -m scripts.analyze_multiseed` without arguments.
 
 <details><summary>Earlier single-seed run (lidar observation, superseded)</summary>
 

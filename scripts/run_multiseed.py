@@ -1,10 +1,11 @@
 """Tune once with Optuna, then train default vs tuned PPO on many independent seeds.
 
-Resumable: finished runs are appended to ``experiments/runs.jsonl`` and skipped
-on restart.  Usage::
+Resumable: ``tuning.json`` and the finished runs in ``runs.jsonl`` are reused on
+restart.  ``experiments/`` holds the published results, so pass ``--out`` with a
+new directory to repeat the experiment from scratch.  Usage::
 
     python -m scripts.run_multiseed --trials 40 --tune-steps 150000 \
-        --seeds 20 --steps 300000 --episodes 30 --workers 3
+        --seeds 20 --steps 300000 --episodes 30 --workers 3 --out results/rerun
 """
 
 from __future__ import annotations
@@ -83,7 +84,7 @@ def _job(args):
             "episode_scores": [e["score"] for e in eps], "seconds": time.time() - t0}
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=40)
     ap.add_argument("--tune-steps", type=int, default=150_000)
@@ -92,12 +93,15 @@ def main():
     ap.add_argument("--steps", type=int, default=300_000)
     ap.add_argument("--episodes", type=int, default=30)
     ap.add_argument("--workers", type=int, default=3)
-    a = ap.parse_args()
-    OUT.mkdir(exist_ok=True)
+    ap.add_argument("--out", type=Path, default=OUT,
+                    help="directory for the results; existing files in it are resumed (default: %(default)s)")
+    a = ap.parse_args(argv)
+    out = a.out
+    out.mkdir(parents=True, exist_ok=True)
     from src.agent import DEFAULT_HYPERPARAMS
 
     default = {k: v for k, v in DEFAULT_HYPERPARAMS.items() if k != "policy"}
-    tuned_path = OUT / "tuning.json"
+    tuned_path = out / "tuning.json"
     if tuned_path.exists():
         tuning = json.loads(tuned_path.read_text())
     else:
@@ -106,7 +110,7 @@ def main():
     print("best pipes in tuning:", tuning["best_value_pipes"], tuning["best_params"], flush=True)
     tuned = {**default, **tuning["best_params"]}
 
-    runs_path = OUT / "runs.jsonl"
+    runs_path = out / "runs.jsonl"
     done = set()
     if runs_path.exists():
         for line in runs_path.read_text().splitlines():
@@ -118,7 +122,7 @@ def main():
         for r in pool.imap_unordered(_job, jobs):
             f.write(json.dumps(r) + "\n"); f.flush()
             print(r["config"], r["seed"], round(r["mean_score"], 1), round(r["seconds"]), "s", flush=True)
-    (OUT / "config.json").write_text(json.dumps({"default": default, "tuned": tuned, "seeds": a.seeds,
+    (out / "config.json").write_text(json.dumps({"default": default, "tuned": tuned, "seeds": a.seeds,
         "train_steps": a.steps, "eval_episodes": a.episodes}, indent=1))
 
 
