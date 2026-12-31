@@ -66,3 +66,16 @@ def test_analysis_of_another_directory_leaves_published_files_alone(tmp_path, tu
     assert (tmp_path / "multiseed_comparison.png").exists()
     assert (tmp_path / "optuna_history_multiseed.png").exists()
     assert _snapshot(analyze_multiseed.OUT, analyze_multiseed.DOCS) == published
+
+
+def test_longtrain_writes_results_file(tmp_path, monkeypatch):
+    from scripts import run_longtrain
+
+    monkeypatch.setattr(run_longtrain.mp, "get_context", lambda _: SimpleNamespace(Pool=_InlinePool))
+    _InlinePool.map = lambda self, fn, jobs: [
+        {"seed": s, "train_steps": st, "mean_score": float(s), "median_score": float(s), "max_score": s,
+         "episode_scores": [s]} for s, st, _ in jobs]
+    out = tmp_path / "long.json"
+    run_longtrain.main(["--seeds", "2", "--out", str(out)])
+    data = json.loads(out.read_text())
+    assert [r["seed"] for r in data["runs"]] == [0, 1]
