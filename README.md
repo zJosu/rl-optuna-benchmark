@@ -109,6 +109,6 @@ docs/                      # figures and demo used in this README
 
 ## Origin and authorship
 
-This project was scaffolded with **GitHub Copilot's coding agent** (PR #1 and the commits "Add complete RL project…" and "Apply RL project structure…"). Afterwards I extended it: the Flappy Bird reward-shaping wrapper, MLflow tracking, Optuna pruning, and the Colab runs and notebook. The unit tests and the CI workflow were added later. The git history shows which commits come from which.
+This project was scaffolded with **GitHub Copilot's coding agent** (commits "Initial plan" and "Apply RL project structure from PR #1"). Afterwards I extended it: the Flappy Bird reward-shaping wrapper, MLflow tracking, Optuna pruning, and the Colab runs and notebook. The unit tests and the CI workflow were added later. The git history shows which commits come from which.
 
 Because a large share of the original code was generated, no open-source licence is attached yet.
