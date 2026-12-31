@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml)
 
-A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** actually beat the **Stable-Baselines3 defaults** on `FlappyBird-v0`, and can we tell with statistics instead of a single lucky run? The pipeline trains both agents, compares them with a bootstrap confidence interval and a Mann-Whitney U test, and logs runs to MLflow.
+A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** actually beat the **Stable-Baselines3 defaults** on `FlappyBird-v0`, and can we tell with statistics instead of a single lucky run? The final experiment trains both configurations on 20 independent seeds and compares them with a bootstrap confidence interval and a two-sided Mann-Whitney U test.
 
 <p align="center"><img src="docs/agent_playing.gif" alt="A PPO agent playing Flappy Bird" width="200"></p>
 
@@ -67,7 +67,7 @@ pip install -r requirements.txt
 pytest -q                      # a few seconds: unit tests + a tiny end-to-end smoke test
 ```
 
-Full comparison (a GPU helps; this takes a while):
+The earlier single-seed pipeline is still available from Python (a GPU helps; this takes a while). It compares one agent per configuration over episodes, with a one-sided test, so use the multi-seed scripts above for conclusions:
 
 ```python
 from src.comparison import run_comparison
@@ -76,20 +76,20 @@ results = run_comparison(total_timesteps=200_000, n_optuna_trials=20, n_eval_epi
 print(results["summary"])
 ```
 
-Or open `notebooks/analysis.ipynb` (made for Colab). Runs are tracked with MLflow: `mlflow ui --backend-store-uri file://$PWD/mlruns`.
+`notebooks/analysis.ipynb` is the original exploratory run of that pipeline (made for Colab). Its runs are tracked with MLflow: `mlflow ui --backend-store-uri file://$PWD/mlruns`.
 
 ## Technical decisions
 
 | Decision | Why |
 | :--- | :--- |
 | **PPO (Stable-Baselines3, `MlpPolicy`)** | Robust on-policy algorithm with few sensitive knobs; a small MLP is enough for a vector observation. |
-| **Optuna TPE sampler + Median pruner** | TPE models good/bad regions of the search space and beats random search with few trials; the pruner stops hopeless trials early to save compute. First 5 trials are random (`n_startup_trials`). |
+| **Optuna TPE sampler + Median pruner** | TPE models good/bad regions of the search space and beats random search with few trials; the pruner stops hopeless trials early to save compute. The first 8 of the 40 trials are random (`n_startup_trials=8`). |
 | **Searched: learning rate, n_steps, batch size, epochs, gamma, GAE lambda, clip range, entropy coefficient** | The usual PPO sensitivity set. `batch_size` is capped at `n_steps` because SB3 requires it. |
-| **Fixed seeds for training and evaluation** | Same environment seeds for both agents, so differences are not due to different games. |
-| **Mann-Whitney U, not a t-test** | Episode rewards are heavy-tailed and far from normal (see the violin plot), so a rank-based test is safer. One-sided because the question is "is tuned better?". |
-| **Bootstrap CI of the mean** | No distributional assumption; 2000 resamples, 95 %. |
+| **20 training seeds per configuration** | PPO varies a lot between runs, so the unit of analysis is the training run. Both configurations use the same 20 training seeds and are evaluated on the same episodes, with seeds not used for training. |
+| **Mann-Whitney U, not a t-test** | With 20 run means per group there is no good reason to assume normality, so a rank-based test is safer. Two-sided, because tuning could also make the agent worse. |
+| **Bootstrap CI of the difference in means** | No distributional assumption; runs are resampled within each group, 10,000 resamples, 95 %. |
 | **Reward shaping** | Dense reward helps PPO learn faster on a sparse "pass a pipe" signal, at the cost of the limitation above. |
-| **MLflow** | Keeps every run's hyperparameters and metrics comparable. |
+| **MLflow (single-seed pipeline)** | Keeps hyperparameters and metrics of each run comparable. The multi-seed scripts store plain JSON in `experiments/` instead, so the raw results are versioned with the code. |
 
 ## Project layout
 
@@ -102,7 +102,7 @@ src/
   multiseed.py      # per-episode metrics (pipes passed), run-level statistics
 scripts/            # run_multiseed.py (tune + 20 seeds), analyze_multiseed.py
 experiments/        # tuning.json, runs.jsonl, config.json, summary.json (raw results)
-notebooks/analysis.ipynb   # end-to-end run with outputs
+notebooks/analysis.ipynb   # original exploratory run with outputs
 tests/                     # pytest: statistics, wrapper, search space, smoke test
 docs/                      # figures and demo used in this README
 ```
