@@ -4,12 +4,9 @@
 
 A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** actually beat the **Stable-Baselines3 defaults** on `FlappyBird-v0`, and can we tell with statistics instead of a single lucky run? The final experiment trains both configurations on 20 independent seeds and compares them with a bootstrap confidence interval and a two-sided Mann-Whitney U test.
 
-<p align="center"><img src="docs/agent_playing.gif" alt="A PPO agent playing Flappy Bird" width="200"></p>
-
-*A trained default-PPO agent playing one episode (first 12 s of [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4), score 101 in that recording; trained in the earlier lidar-observation experiment, see below).*
-
-
 https://github.com/user-attachments/assets/a88ed64f-a14a-42ed-aeff-b2ccb9d1b00b
+
+*Demo (10 s): an example default-PPO agent trained for 1.5M steps playing Flappy Bird, and why more training matters (see the side note below). Not related to tuning. A longer clip of an agent from the earlier lidar-observation experiment is in [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4).*
 
 
 ## Result: tuning made no measurable difference
