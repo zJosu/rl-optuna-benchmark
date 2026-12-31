@@ -8,6 +8,10 @@ A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** act
 
 *A trained default-PPO agent playing one episode (first 12 s of [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4), score 101 in that recording; trained in the earlier lidar-observation experiment, see below).*
 
+
+https://github.com/user-attachments/assets/a88ed64f-a14a-42ed-aeff-b2ccb9d1b00b
+
+
 ## Result: tuning made no measurable difference
 
 Corrected experiment ([`scripts/run_multiseed.py`](scripts/run_multiseed.py), raw data in [`experiments/`](experiments/)):
