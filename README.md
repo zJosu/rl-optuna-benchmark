@@ -33,6 +33,8 @@ Things worth saying plainly:
 - The search budget (150k steps per trial, 10 evaluation episodes) is small and noisy relative to the run-to-run variance, which is large: some default runs beat most tuned ones and vice versa. A bigger budget, a smaller search space or more evaluation episodes per trial could change the conclusion; this experiment was run once, as specified beforehand, and is reported as it came out.
 - The tuned values (learning rate 4.1e-3, n_steps 1024, batch 512, gamma 0.94, clip 0.32) differ strongly from the defaults, so "tuning did nothing" is not because the search failed to move away from them.
 
+**Side note (not part of the tuning comparison): training longer helps a lot.** The default PPO trained for 1.5M steps instead of 300k, on 3 seeds (the same seeds 0-2 as in the table above), evaluated with the same 30 deterministic episodes and the same 5,000-step cap, passes 22.7, 38.1 and 32.4 pipes on average (mean 31.1), against 4.7 for 20 seeds at 300k steps (4.1, 4.1 and 5.6 for those same three seeds). Only three seeds, evaluation episodes use a different seed than in the main experiment, and no tuned configuration is involved. Raw data: [`experiments/long_training.json`](experiments/long_training.json); reproduce with `python -m scripts.run_longtrain --seeds 3 --steps 1500000` (a few minutes per seed).
+
 Reproduce (about 20 minutes on a laptop CPU):
 
 ```bash
@@ -100,7 +102,7 @@ src/
   optimization.py   # Optuna study, search space, pruning callback
   comparison.py     # bootstrap CI, Mann-Whitney test, plots, run_comparison()
   multiseed.py      # per-episode metrics (pipes passed), run-level statistics
-scripts/            # run_multiseed.py (tune + 20 seeds), analyze_multiseed.py
+scripts/            # run_multiseed.py (tune + 20 seeds), run_longtrain.py (default PPO, 1.5M steps), analyze_multiseed.py
 experiments/        # tuning.json, runs.jsonl, config.json, summary.json (raw results)
 notebooks/analysis.ipynb   # original exploratory run with outputs
 tests/                     # pytest: statistics, wrapper, search space, smoke test
