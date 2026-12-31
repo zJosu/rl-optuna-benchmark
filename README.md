@@ -6,7 +6,7 @@ A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** act
 
 https://github.com/user-attachments/assets/a88ed64f-a14a-42ed-aeff-b2ccb9d1b00b
 
-*Demo (10 s): an example default-PPO agent trained for 1.5M steps playing Flappy Bird, and why more training matters (see the side note below). Not related to tuning. A longer clip of an agent from the earlier lidar-observation experiment is in [`docs/default_ppo_episode.mp4`](docs/default_ppo_episode.mp4).*
+*Demo (10 s): an example default-PPO agent trained for 1.5M steps playing Flappy Bird, and why more training matters (see the side note below). Not related to tuning.*
 
 
 ## Result: tuning made no measurable difference
