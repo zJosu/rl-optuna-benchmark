@@ -1,6 +1,6 @@
 # Reinforcement Learning (RL) on Flappy Bird with PPO and Optuna
 
-[![CI](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml)
+[![CI](https://github.com/zJosu/RL-Flappy-Bird/actions/workflows/ci.yml/badge.svg)](https://github.com/zJosu/RL-Flappy-Bird/actions/workflows/ci.yml)
 
 A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** actually beat the **Stable-Baselines3 defaults** on `FlappyBird-v0`, and can we tell with statistics instead of a single lucky run? The final experiment trains both configurations on 20 independent seeds and compares them with a bootstrap confidence interval and a two-sided Mann-Whitney U test.
 
@@ -63,8 +63,8 @@ The first version of this project ran in Google Colab with seeds 42 (training) /
 ## Quick start
 
 ```bash
-git clone https://github.com/zJosu/rl-optuna-benchmark.git
-cd rl-optuna-benchmark
+git clone https://github.com/zJosu/RL-Flappy-Bird.git
+cd RL-Flappy-Bird
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q                      # a few seconds: unit tests + a tiny end-to-end smoke test
