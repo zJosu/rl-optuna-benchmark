@@ -1,4 +1,4 @@
-# Reinforcement Learning (RL) on Flappy Bird — Tuning PPO with Optuna
+# Reinforcement Learning (RL) on Flappy Bird with PPO and Optuna
 
 [![CI](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/zJosu/rl-optuna-benchmark/actions/workflows/ci.yml)
 
