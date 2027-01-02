@@ -4,7 +4,7 @@
 
 A small, honest benchmark: does tuning PPO's hyperparameters with **Optuna** actually beat the **Stable-Baselines3 defaults** on `FlappyBird-v0`, and can we tell with statistics instead of a single lucky run? The final experiment trains both configurations on 20 independent seeds and compares them with a bootstrap confidence interval and a two-sided Mann-Whitney U test.
 
-https://github.com/user-attachments/assets/98ba0057-ee5b-48f1-b062-b160307ea80a
+https://github.com/user-attachments/assets/b367be70-1929-4a6b-9d9d-6e1551c0e820
 
 *Demo (15 s). Watch PPO agents play Flappy Bird at three stages of training. The final comparison shows the effect of training longer with default settings, separate from the Optuna experiment. See the side note below for sample sizes and evaluation details.*
 
